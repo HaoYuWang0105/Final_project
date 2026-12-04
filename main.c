@@ -11,9 +11,10 @@ typedef struct
     int *map;
     int headX;
     int headY;
-    int dirX; // define the direction of the snake's movement to the right (1) or left (-1)
-    int dirY; // define the direction of the snake's movement to the down (1) or up (-1)
-} GameState;  // define a struct to hold the game state and snake's (X,Y) position
+    int dirX;      // define the direction of the snake's movement to the right (1) or left (-1)
+    int dirY;      // define the direction of the snake's movement to the down (1) or up (-1)
+    bool gameOver; // define a boolean variable to indicate whether the game is over or not
+} GameState;       // define a struct to hold the game state and snake's (X,Y) position
 
 int main(void)
 {
@@ -42,8 +43,8 @@ int main(void)
     int offsetY = (screenHeight - game.height * cellSize) / 2; // calculate the offset to center the game map in the window
 
     game.dirX = 1;
-    game.dirY = 0; // set the initial snake's movement to the right (1,0)
-
+    game.dirY = 0;         // set the initial snake's movement to the right (1,0)
+    game.gameOver = false; // set the initial game state in progress (not over)
     float moveTimer = 0.0f;
     /* several seconds have elapsed (here AI told me to set 0.0f rather than 0.2f which
     allow player to move the snake after the game starts) */
@@ -51,26 +52,41 @@ int main(void)
     // move 1 block every 0.2 seconds
     while (!WindowShouldClose())
     {
-        // detect key presses to change the snake's direction and prevent the snake from moving in the opposite direction
-        if (IsKeyPressed(KEY_W) && game.dirY != 1)
+        if (!game.gameOver)
         {
-            game.dirX = 0;
-            game.dirY = -1;
-        }
-        if (IsKeyPressed(KEY_S) && game.dirY != -1)
-        {
-            game.dirX = 0;
-            game.dirY = 1;
-        }
-        if (IsKeyPressed(KEY_A) && game.dirX != 1)
-        {
-            game.dirX = -1;
-            game.dirY = 0;
-        }
-        if (IsKeyPressed(KEY_D) && game.dirX != -1)
-        {
-            game.dirX = 1;
-            game.dirY = 0;
+
+            // detect key presses to change the snake's direction and prevent the snake from moving in the opposite direction
+            if (IsKeyPressed(KEY_W) && game.dirY != 1)
+            {
+                game.dirX = 0;
+                game.dirY = -1;
+            }
+            if (IsKeyPressed(KEY_S) && game.dirY != -1)
+            {
+                game.dirX = 0;
+                game.dirY = 1;
+            }
+            if (IsKeyPressed(KEY_A) && game.dirX != 1)
+            {
+                game.dirX = -1;
+                game.dirY = 0;
+            }
+            if (IsKeyPressed(KEY_D) && game.dirX != -1)
+            {
+                game.dirX = 1;
+                game.dirY = 0;
+            }
+            moveTimer += GetFrameTime();
+            if (moveTimer >= moveInterval) // if the timer has reached the move interval(0.2s), update the snake's position
+            {
+                game.headX += game.dirX; 
+                game.headY += game.dirY;
+                moveTimer = 0.0f;
+                if (game.headX < 0 || game.headX >= game.width || game.headY < 0 || game.headY >= game.height)
+                {
+                    game.gameOver = true; //when snake's head touch the wall, game over
+                }
+            }
         }
 
         // the timer is updated with the time elapsed since the last frame
@@ -100,7 +116,11 @@ int main(void)
         }
         DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, YELLOW);
         // draw the snake's head on the game map and make it yellow
-
+        if (game.gameOver)
+        {
+            DrawText("GAME OVER!", 350, 375, 50, RED);
+            
+        }
         EndDrawing(); // end drawing on the window
     }
     free(game.map);
