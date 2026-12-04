@@ -9,7 +9,11 @@ typedef struct
     int width;
     int height;
     int *map;
-} GameState; // define a struct to hold the game state
+    int headX;
+    int headY;
+    int dirX; // define the direction of the snake's movement to the right (1) or left (-1)
+    int dirY; // define the direction of the snake's movement to the down (1) or up (-1)
+} GameState;  // define a struct to hold the game state and snake's (X,Y) position
 
 int main(void)
 {
@@ -19,7 +23,11 @@ int main(void)
     GameState game;
 
     game.width = 20;
-    game.height = 20;                                                 // set the width&height of the game map
+    game.height = 20; // set the width&height of the game map
+
+    game.headX = game.width / 2;
+    game.headY = game.height / 2; // set the snake's initial position to the center of the map
+
     game.map = (int *)malloc(game.width * game.height * sizeof(int)); // allocate memory for the game map
     for (int y = 0; y < game.height; y++)
     {
@@ -33,16 +41,49 @@ int main(void)
     int offsetX = (screenWidth - game.width * cellSize) / 2;
     int offsetY = (screenHeight - game.height * cellSize) / 2; // calculate the offset to center the game map in the window
 
+    game.dirX = 1;
+    game.dirY = 0; // set the initial snake's movement to the right (1,0)
+
+    float moveTimer = 0.2;     // several seconds have elapsed
+    float moveInterval = 0.2f; // move 1 block every 0.2 seconds
+
     while (!WindowShouldClose())
-    { // Detect window close button or ESC key
-        /*  Update
-         *----------------------------------------------------------------------------------
-         * TODO: Update your variables here
-         *----------------------------------------------------------------------------------
-         *Draw
-         *----------------------------------------------------------------------------------*/
+    {
+        // detect key presses to change the snake's direction
+        if (IsKeyPressed(KEY_W))
+        {
+            game.dirX = 0;
+            game.dirY = -1;
+        }
+        if (IsKeyPressed(KEY_S))
+        {
+            game.dirX = 0;
+            game.dirY = 1;
+        }
+        if (IsKeyPressed(KEY_A))
+        {
+            game.dirX = -1;
+            game.dirY = 0;
+        }
+        if (IsKeyPressed(KEY_D))
+        {
+            game.dirX = 1;
+            game.dirY = 0;
+        }
+
+        // the timer is updated with the time elapsed since the last frame
+        moveTimer += GetFrameTime();
+
+        // the timer is updated with the time elapsed since the last frame
+        if (moveTimer >= moveInterval)
+        {
+            game.headX += game.dirX;
+            game.headY += game.dirY;
+            moveTimer = 0.0f;
+        }
+
         BeginDrawing(); // start drawing on the window
-         
+
         ClearBackground(RAYWHITE); // clear window's background color to white
 
         // DrawText("Congrats ! You created your first window 676767 !", 190, 200, 25, BLACK);
@@ -55,6 +96,8 @@ int main(void)
                 // draw the grid lines for the game map
             }
         }
+        DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, GREEN);
+        // draw the snake's head on the game map and make it green
 
         EndDrawing(); // end drawing on the window
     }
