@@ -44,28 +44,30 @@ int main(void)
     game.dirX = 1;
     game.dirY = 0; // set the initial snake's movement to the right (1,0)
 
-    float moveTimer = 0.2;     // several seconds have elapsed
-    float moveInterval = 0.2f; // move 1 block every 0.2 seconds
-
+    float moveTimer = 0.0f;
+    /* several seconds have elapsed (here AI told me to set 0.0f rather than 0.2f which
+    allow player to move the snake after the game starts) */
+    float moveInterval = 0.2f;
+    // move 1 block every 0.2 seconds
     while (!WindowShouldClose())
     {
-        // detect key presses to change the snake's direction
-        if (IsKeyPressed(KEY_W))
+        // detect key presses to change the snake's direction and prevent the snake from moving in the opposite direction
+        if (IsKeyPressed(KEY_W) && game.dirY != 1)
         {
             game.dirX = 0;
             game.dirY = -1;
         }
-        if (IsKeyPressed(KEY_S))
+        if (IsKeyPressed(KEY_S) && game.dirY != -1)
         {
             game.dirX = 0;
             game.dirY = 1;
         }
-        if (IsKeyPressed(KEY_A))
+        if (IsKeyPressed(KEY_A) && game.dirX != 1)
         {
             game.dirX = -1;
             game.dirY = 0;
         }
-        if (IsKeyPressed(KEY_D))
+        if (IsKeyPressed(KEY_D) && game.dirX != -1)
         {
             game.dirX = 1;
             game.dirY = 0;
@@ -96,8 +98,8 @@ int main(void)
                 // draw the grid lines for the game map
             }
         }
-        DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, GREEN);
-        // draw the snake's head on the game map and make it green
+        DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, YELLOW);
+        // draw the snake's head on the game map and make it yellow
 
         EndDrawing(); // end drawing on the window
     }
