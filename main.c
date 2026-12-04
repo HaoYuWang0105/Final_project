@@ -48,8 +48,8 @@ int main(void)
     float moveTimer = 0.0f;
     /* several seconds have elapsed (here AI told me to set 0.0f rather than 0.2f which
     allow player to move the snake after the game starts) */
-    float moveInterval = 0.2f;
-    // move 1 block every 0.2 seconds
+    float moveInterval = 0.3f;
+    // move 1 block every 0.3 seconds
     while (!WindowShouldClose())
     {
         if (!game.gameOver)
@@ -76,7 +76,7 @@ int main(void)
                 game.dirX = 1;
                 game.dirY = 0;
             }
-            moveTimer += GetFrameTime();
+            moveTimer += GetFrameTime(); // increment the move timer by the time elapsed since the last frame
             if (moveTimer >= moveInterval) // if the timer has reached the move interval(0.2s), update the snake's position
             {
                 game.headX += game.dirX; 
@@ -87,18 +87,7 @@ int main(void)
                     game.gameOver = true; //when snake's head touch the wall, game over
                 }
             }
-        }
-
-        // the timer is updated with the time elapsed since the last frame
-        moveTimer += GetFrameTime();
-
-        // the timer is updated with the time elapsed since the last frame
-        if (moveTimer >= moveInterval)
-        {
-            game.headX += game.dirX;
-            game.headY += game.dirY;
-            moveTimer = 0.0f;
-        }
+        }    
 
         BeginDrawing(); // start drawing on the window
 
