@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include <stdlib.h>
+#include <time.h>
 
 #define screenWidth 1000
 #define screenHeight 800 // set the width&height of game window
@@ -15,6 +16,20 @@ typedef struct
     int dirY;      // define the direction of the snake's movement to the down (1) or up (-1)
     bool gameOver; // define a boolean variable to indicate whether the game is over or not
 } GameState;       // define a struct to hold the game state and snake's (X,Y) position
+
+void SpawnFood(GameState *game)
+{
+    int x, y;
+    do
+    {
+        x = rand() % game->width;  // randomly generate a X coordinate between (0,19)
+        y = rand() % game->height; // randomly generate a Y coordinate between (0,19)
+    } while ((x == game->headX && y == game->headY) || game->map[y * game->width + x] != 0);
+    // check if the randomly generated coordinates are the same as the snake's head position or if the cell is already occupied by the snake's body (not equal to 0)
+
+    game->map[y * game->width + x] = -1;
+    // (-1) represents food on the map, the food won't spawn on snake's head or body
+}
 
 int main(void)
 {
@@ -35,7 +50,7 @@ int main(void)
         for (int x = 0; x < game.width; x++)
         {
             game.map[y * game.width + x] = 0;
-        }
+        } 
     } // initialize the game map to all zeros (because it might be garbled text initially)
 
     int cellSize = 35;
@@ -45,11 +60,16 @@ int main(void)
     game.dirX = 1;
     game.dirY = 0;         // set the initial snake's movement to the right (1,0)
     game.gameOver = false; // set the initial game state in progress (not over)
+
     float moveTimer = 0.0f;
     /* several seconds have elapsed (here AI told me to set 0.0f rather than 0.2f which
     allow player to move the snake after the game starts) */
     float moveInterval = 0.3f;
     // move 1 block every 0.3 seconds
+
+    srand((unsigned int)time(NULL)); // use system time to initialize random number generator, ensuring different food positions each game start
+    SpawnFood(&game);                // pass the address of game to spawn the first food
+
     while (!WindowShouldClose())
     {
         if (!game.gameOver)
@@ -76,25 +96,44 @@ int main(void)
                 game.dirX = 1;
                 game.dirY = 0;
             }
-            moveTimer += GetFrameTime(); // increment the move timer by the time elapsed since the last frame
-            if (moveTimer >= moveInterval) // if the timer has reached the move interval(0.2s), update the snake's position
+            moveTimer += GetFrameTime();   // increment the move timer by the time elapsed since the last frame
+            if (moveTimer >= moveInterval) // if the timer has reached the move interval(0.3s), update the snake's position
             {
-                game.headX += game.dirX; 
+                game.headX += game.dirX;
                 game.headY += game.dirY;
                 moveTimer = 0.0f;
+
                 if (game.headX < 0 || game.headX >= game.width || game.headY < 0 || game.headY >= game.height)
                 {
-                    game.gameOver = true; //when snake's head touch the wall, game over
+                    game.gameOver = true; // 撞牆結束
+                }
+                else if (game.map[game.headY * game.width + game.headX] == -1)
+                {
+                    game.map[game.headY * game.width + game.headX] = 0; // mark the food cell as empty (0) after the snake eats it
+                    SpawnFood(&game);                                   // spawn a new food after the snake's consumes the previous one
                 }
             }
-        }    
+        }
 
         BeginDrawing(); // start drawing on the window
 
         ClearBackground(RAYWHITE); // clear window's background color to white
 
+        for (int x = 0; x < game.width; x++)
+        {
+            for (int y = 0; y < game.height; y++)
+            {
+                if (game.map[y * game.width + x] == -1) // if the cell contains food, draw a red rectangle to represent it
+                {
+                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, RED);
+                }
+                DrawRectangleLines(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, DARKGRAY);
+                // draw the grid lines for the game map
+            }
+        }
+
         // DrawText("Congrats ! You created your first window 676767 !", 190, 200, 25, BLACK);
-        //  print out text off the initial window
+        // print out text off the initial window
         for (int x = 0; x < game.width; x++)
         {
             for (int y = 0; y < game.height; y++)
@@ -108,7 +147,6 @@ int main(void)
         if (game.gameOver)
         {
             DrawText("GAME OVER!", 350, 375, 50, RED);
-            
         }
         EndDrawing(); // end drawing on the window
     }
