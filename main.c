@@ -14,6 +14,7 @@ typedef struct
     int headY;
     int dirX;      // define the direction of the snake's movement to the right (1) or left (-1)
     int dirY;      // define the direction of the snake's movement to the down (1) or up (-1)
+    int length;    // define the length of the snake's body
     bool gameOver; // define a boolean variable to indicate whether the game is over or not
 } GameState;       // define a struct to hold the game state and snake's (X,Y) position
 
@@ -50,7 +51,7 @@ int main(void)
         for (int x = 0; x < game.width; x++)
         {
             game.map[y * game.width + x] = 0;
-        } 
+        }
     } // initialize the game map to all zeros (because it might be garbled text initially)
 
     int cellSize = 35;
@@ -60,6 +61,8 @@ int main(void)
     game.dirX = 1;
     game.dirY = 0;         // set the initial snake's movement to the right (1,0)
     game.gameOver = false; // set the initial game state in progress (not over)
+
+    game.length = 0; // set the initial length of the snake's body to 0 (only the head is present)
 
     float moveTimer = 0.0f;
     /* several seconds have elapsed (here AI told me to set 0.0f rather than 0.2f which
@@ -99,16 +102,41 @@ int main(void)
             moveTimer += GetFrameTime();   // increment the move timer by the time elapsed since the last frame
             if (moveTimer >= moveInterval) // if the timer has reached the move interval(0.3s), update the snake's position
             {
+                for (int i = 0; i < game.width * game.height; i++)
+                {
+                    if (game.map[i] > 0)
+                    {
+                        game.map[i]--; // count down the remaining steps for each body segment
+                    }
+                }
+
+                if (game.length > 0)
+                {
+                    game.map[game.headY * game.width + game.headX] = game.length; // leave a body mark at the head's old position before moving
+                }
+
                 game.headX += game.dirX;
                 game.headY += game.dirY;
                 moveTimer = 0.0f;
 
                 if (game.headX < 0 || game.headX >= game.width || game.headY < 0 || game.headY >= game.height)
                 {
-                    game.gameOver = true; // 撞牆結束
+                    game.gameOver = true; // end the game when the snake hits the wall
+                }
+                else if (game.map[game.headY * game.width + game.headX] > 0)
+                {
+                    game.gameOver = true; // end the game when the snake runs into its own body
                 }
                 else if (game.map[game.headY * game.width + game.headX] == -1)
                 {
+                    game.length++; // increase the snake's body length by 1
+                    for (int i = 0; i < game.width * game.height; i++)
+                    {
+                        if (game.map[i] > 0)
+                        {
+                            game.map[i]++; // keep the tail from shrinking for one turn so the snake grows
+                        }
+                    }
                     game.map[game.headY * game.width + game.headX] = 0; // mark the food cell as empty (0) after the snake eats it
                     SpawnFood(&game);                                   // spawn a new food after the snake's consumes the previous one
                 }
@@ -126,6 +154,10 @@ int main(void)
                 if (game.map[y * game.width + x] == -1) // if the cell contains food, draw a red rectangle to represent it
                 {
                     DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, RED);
+                }
+                else if (game.map[y * game.width + x] > 0) // if the cell contains part of the snake's body, draw a green rectangle to represent it
+                {
+                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, GREEN);
                 }
                 DrawRectangleLines(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, DARKGRAY);
                 // draw the grid lines for the game map
