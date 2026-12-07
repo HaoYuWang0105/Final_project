@@ -19,4 +19,4 @@ A classic Snake game written in C with Raylib for my final project.
 * [x] Wall collision & Game Over screen
 * [x] Random food spawning, snake growth & self-collision
 * [x] Score counter, speed scaling & restart key (`R`)
-* [ ] High score save file (`highscore.txt`) & input lock fix
+* [x] High score save file (`highscore.txt`) & input lock fix

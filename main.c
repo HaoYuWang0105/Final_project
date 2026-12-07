@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include <stdlib.h>
 #include <time.h>
+#include <stdio.h>
 
 #define screenWidth 1000
 #define screenHeight 800 // set the width&height of game window
@@ -16,9 +17,34 @@ typedef struct
     int dirY;           // define the direction of the snake's movement to the down (1) or up (-1)
     int length;         // define the length of the snake's body
     int score;          // track the player's current score
+    int highScore;      // track the player's highest score achieved during the game
     float moveInterval; // time in seconds between each move (gets smaller as the snake speeds up)
     bool gameOver;      // define a boolean variable to indicate whether the game is over or not
+    bool dirChanged;    // lock direction input until the snake actually moves one step
 } GameState;            // define a struct to hold the game state and snake's (X,Y) position
+
+int LoadHighScore(void) // read the saved high score from file
+{
+    FILE *file = fopen("highscore.txt", "r");
+    if (file == NULL) // if the file doesn't exist yet, start from 0
+    {
+        return 0;
+    }
+    int savedScore = 0;
+    fscanf(file, "%d", &savedScore);
+    fclose(file);
+    return savedScore;
+}
+
+void SaveHighScore(int score) // save the new high score to file
+{
+    FILE *file = fopen("highscore.txt", "w");
+    if (file != NULL)
+    {
+        fprintf(file, "%d", score);
+        fclose(file);
+    }
+}
 
 void SpawnFood(GameState *game) // spawn food
 {
@@ -49,6 +75,7 @@ void ResetGame(GameState *game) // reset the game state to initial
     game->score = 0;
     game->moveInterval = 0.3f; // reset speed to 0.3s per block
     game->gameOver = false;
+    game->dirChanged = false; // unlock direction input for a fresh round
 
     SpawnFood(game); // spawn the first food (game is already a pointer here, so no & needed)
 }
@@ -70,34 +97,42 @@ int main(void)
 
     float moveTimer = 0.0f;
     srand((unsigned int)time(NULL)); // initialize random seed before calling ResetGame (which spawns food)
-    ResetGame(&game);                // initialize all game values and spawn the first food
 
+    game.highScore = LoadHighScore(); // load the saved high score once when the game starts
+    ResetGame(&game);                 // initialize all game values and spawn the first food
+    
     while (!WindowShouldClose())
     {
         if (!game.gameOver)
         {
             // detect key presses to change the snake's direction and prevent the snake from moving in the opposite direction
-            if (IsKeyPressed(KEY_W) && game.dirY != 1)
+            if (!game.dirChanged) // only allow one turn per move step to prevent quick double-key self-collision
             {
-                game.dirX = 0;
-                game.dirY = -1;
+                if (IsKeyPressed(KEY_W) && game.dirY != 1)
+                {
+                    game.dirX = 0;
+                    game.dirY = -1;
+                    game.dirChanged = true;
+                }
+                else if (IsKeyPressed(KEY_S) && game.dirY != -1)
+                {
+                    game.dirX = 0;
+                    game.dirY = 1;
+                    game.dirChanged = true;
+                }
+                else if (IsKeyPressed(KEY_A) && game.dirX != 1)
+                {
+                    game.dirX = -1;
+                    game.dirY = 0;
+                    game.dirChanged = true;
+                }
+                else if (IsKeyPressed(KEY_D) && game.dirX != -1)
+                {
+                    game.dirX = 1;
+                    game.dirY = 0;
+                    game.dirChanged = true;
+                }
             }
-            if (IsKeyPressed(KEY_S) && game.dirY != -1)
-            {
-                game.dirX = 0;
-                game.dirY = 1;
-            }
-            if (IsKeyPressed(KEY_A) && game.dirX != 1)
-            {
-                game.dirX = -1;
-                game.dirY = 0;
-            }
-            if (IsKeyPressed(KEY_D) && game.dirX != -1)
-            {
-                game.dirX = 1;
-                game.dirY = 0;
-            }
-
             moveTimer += GetFrameTime();        // increment the move timer by the time elapsed since the last frame
             if (moveTimer >= game.moveInterval) // if the timer has reached the move interval, update the snake's position
             {
@@ -117,6 +152,7 @@ int main(void)
                 game.headX += game.dirX;
                 game.headY += game.dirY;
                 moveTimer = 0.0f;
+                game.dirChanged = false; // unlock direction input for the next step
 
                 if (game.headX < 0 || game.headX >= game.width || game.headY < 0 || game.headY >= game.height)
                 {
@@ -136,7 +172,12 @@ int main(void)
                             game.map[i]++; // keep the tail from shrinking for one turn so the snake grows
                         }
                     }
-                    game.score += 10;              // add 10 points for eating food
+                    game.score += 10;                // add 10 points for eating food
+                    if (game.score > game.highScore) // update and save high score when beaten
+                    {
+                        game.highScore = game.score;
+                        SaveHighScore(game.highScore);
+                    }
                     if (game.moveInterval > 0.08f) // cap the max speed at 0.08s so it stays playable
                     {
                         game.moveInterval -= 0.01f; // make the snake move slightly faster
@@ -160,6 +201,7 @@ int main(void)
         ClearBackground(RAYWHITE); // clear window's background color to white
 
         DrawText(TextFormat("Score: %d", game.score), offsetX, 10, 30, DARKGRAY); // show current score above the grid
+        DrawText(TextFormat("High Score: %d", game.highScore), offsetX + 450, 10, 30, DARKGRAY); // show high score above the grid
 
         for (int x = 0; x < game.width; x++)
         {
