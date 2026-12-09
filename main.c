@@ -55,18 +55,58 @@ void SaveHighScore(int score) // save the new high score to file
     }
 }
 
-void SpawnFood(GameState *game) // spawn food
+bool SpawnFood(GameState *game) // spawn food, return false if no empty cell is left (win!)
 {
+    // check if there is any empty cell left on the map
+    bool hasEmpty = false;
+    for (int y = 0; y < game->height; y++)
+    {
+        for (int x = 0; x < game->width; x++)
+        {
+            if (!(x == game->headX && y == game->headY) && game->map[y * game->width + x] == 0)
+            {
+                hasEmpty = true;
+                break;
+            }
+        }
+        if (hasEmpty)
+            break;
+    }
+
+    if (!hasEmpty)
+    {
+        return false; // no empty cell left, player wins
+    }
+
     int x, y;
     do
     {
-        x = rand() % game->width;  // randomly generate a X coordinate between (0,19)
-        y = rand() % game->height; // randomly generate a Y coordinate between (0,19)
+        x = rand() % game->width;  // randomly generate a X coordinate
+        y = rand() % game->height; // randomly generate a Y coordinate
     } while ((x == game->headX && y == game->headY) || game->map[y * game->width + x] != 0);
-    // check if the randomly generated coordinates are the same as the snake's head position or if the cell is already occupied by the snake's body (not equal to 0)
+    // check if the randomly generated coordinates are the same as the snake's head position or if the cell is already occupied
 
     game->map[y * game->width + x] = -1;
-    // (-1) represents food on the map, the food won't spawn on snake's head or body
+    // (-1) represents food on the map, the food won't spawn on snake's head, body, or obstacles
+
+    return true; // food spawned successfully
+}
+
+void SpawnObstacles(GameState *game) // spawn random obstacles (-2) based on map size
+{
+    int count = game->width / 3;
+    for (int i = 0; i < count; i++)
+    {
+        int x, y;
+        do
+        {
+            x = rand() % game->width;
+            y = rand() % game->height;
+        } while ((y == game->headY && x >= game->headX) || game->map[y * game->width + x] != 0);
+        // avoid the snake's head, the path right in front of it, and any occupied cell
+
+        game->map[y * game->width + x] = -2; // (-2) represents an obstacle
+    }
 }
 
 void ResetGame(GameState *game) // reset the game state to initial
@@ -86,7 +126,8 @@ void ResetGame(GameState *game) // reset the game state to initial
     game->state = STATE_PLAYING;
     game->dirChanged = false; // unlock direction input for a fresh round
 
-    SpawnFood(game); // spawn the first food (game is already a pointer here, so no & needed)
+    SpawnObstacles(game); // spawn random obstacles (-2) based on map size
+    SpawnFood(game);      // spawn the first food (game is already a pointer here, so no & needed)
 }
 
 int main(void)
@@ -201,9 +242,9 @@ int main(void)
                 {
                     game.state = STATE_GAMEOVER; // end the game when the snake hits the wall
                 }
-                else if (game.map[game.headY * game.width + game.headX] > 0)
+                else if (game.map[game.headY * game.width + game.headX] > 0 || game.map[game.headY * game.width + game.headX] == -2)
                 {
-                    game.state = STATE_GAMEOVER; // end the game when the snake runs into its own body
+                    game.state = STATE_GAMEOVER; // end the game when hitting own body or an obstacle
                 }
                 else if (game.map[game.headY * game.width + game.headX] == -1)
                 {
@@ -226,7 +267,10 @@ int main(void)
                         game.moveInterval -= 0.01f; // make the snake move slightly faster
                     }
                     game.map[game.headY * game.width + game.headX] = 0; // mark the food cell as empty (0) after the snake eats it
-                    SpawnFood(&game);                                   // spawn a new food after the snake consumes the previous one
+                    if (!SpawnFood(&game))                              // if no empty cell is left, the player wins
+                    {
+                        game.state = STATE_WIN;
+                    } // spawn a new food after the snake consumes the previous one
                 }
             }
             break;
@@ -270,6 +314,10 @@ int main(void)
                 else if (game.map[y * game.width + x] > 0) // if the cell contains part of the snake's body, draw a green rectangle to represent it
                 {
                     DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, GREEN);
+                }
+                else if (game.map[y * game.width + x] == -2) // if the cell contains an obstacle, draw a gray rectangle
+                {
+                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, GRAY);
                 }
                 DrawRectangleLines(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, DARKGRAY);
                 // draw the grid lines for the game map
