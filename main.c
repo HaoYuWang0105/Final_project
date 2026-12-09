@@ -6,6 +6,15 @@
 #define screenWidth 1000
 #define screenHeight 800 // set the width&height of game window
 
+typedef enum
+{
+    STATE_TITLE,
+    STATE_PLAYING,
+    STATE_PAUSED,
+    STATE_GAMEOVER,
+    STATE_WIN
+} GameScreen; // manage all game screens cleanly
+
 typedef struct
 {
     int width;
@@ -19,7 +28,7 @@ typedef struct
     int score;          // track the player's current score
     int highScore;      // track the player's highest score achieved during the game
     float moveInterval; // time in seconds between each move (gets smaller as the snake speeds up)
-    bool gameOver;      // define a boolean variable to indicate whether the game is over or not
+    GameScreen state;   // track current screen (title, playing, paused, gameover, win)
     bool dirChanged;    // lock direction input until the snake actually moves one step
 } GameState;            // define a struct to hold the game state and snake's (X,Y) position
 
@@ -74,7 +83,7 @@ void ResetGame(GameState *game) // reset the game state to initial
     game->length = 0;
     game->score = 0;
     game->moveInterval = 0.3f; // reset speed to 0.3s per block
-    game->gameOver = false;
+    game->state = STATE_PLAYING;
     game->dirChanged = false; // unlock direction input for a fresh round
 
     SpawnFood(game); // spawn the first food (game is already a pointer here, so no & needed)
@@ -96,16 +105,49 @@ int main(void)
     int offsetY = (screenHeight - game.height * cellSize) / 2; // calculate the offset to center the game map in the window
 
     float moveTimer = 0.0f;
-    srand((unsigned int)time(NULL)); // initialize random seed before calling ResetGame (which spawns food)
-
+    int selectedSize = 20;            // map size chosen on the title screen (min 5, max 25)
+    srand((unsigned int)time(NULL));  // initialize random seed before calling ResetGame (which spawns food)
     game.highScore = LoadHighScore(); // load the saved high score once when the game starts
     ResetGame(&game);                 // initialize all game values and spawn the first food
-    
+    game.state = STATE_TITLE;         // start on the title screen
+
     while (!WindowShouldClose())
     {
-        if (!game.gameOver)
+        switch (game.state)
         {
-            // detect key presses to change the snake's direction and prevent the snake from moving in the opposite direction
+        case STATE_TITLE:
+            if ((IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) && selectedSize < 25)
+            {
+                selectedSize++; // increase map size (max 25)
+            }
+            if ((IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) && selectedSize > 5)
+            {
+                selectedSize--; // decrease map size (min 5)
+            }
+            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
+            {
+                game.width = selectedSize;
+                game.height = selectedSize;
+
+                free(game.map); // free the old map before allocating the new size
+                game.map = (int *)malloc(game.width * game.height * sizeof(int));
+
+                cellSize = 700 / game.width; // auto-scale cell size to fit the 1000x800 window
+                offsetX = (screenWidth - game.width * cellSize) / 2;
+                offsetY = (screenHeight - game.height * cellSize) / 2;
+
+                ResetGame(&game);
+                moveTimer = 0.0f;
+            }
+            break;
+
+        case STATE_PLAYING:
+            if (IsKeyPressed(KEY_P))
+            {
+                game.state = STATE_PAUSED;
+                break;
+            }
+
             if (!game.dirChanged) // only allow one turn per move step to prevent quick double-key self-collision
             {
                 if (IsKeyPressed(KEY_W) && game.dirY != 1)
@@ -133,6 +175,7 @@ int main(void)
                     game.dirChanged = true;
                 }
             }
+
             moveTimer += GetFrameTime();        // increment the move timer by the time elapsed since the last frame
             if (moveTimer >= game.moveInterval) // if the timer has reached the move interval, update the snake's position
             {
@@ -156,11 +199,11 @@ int main(void)
 
                 if (game.headX < 0 || game.headX >= game.width || game.headY < 0 || game.headY >= game.height)
                 {
-                    game.gameOver = true; // end the game when the snake hits the wall
+                    game.state = STATE_GAMEOVER; // end the game when the snake hits the wall
                 }
                 else if (game.map[game.headY * game.width + game.headX] > 0)
                 {
-                    game.gameOver = true; // end the game when the snake runs into its own body
+                    game.state = STATE_GAMEOVER; // end the game when the snake runs into its own body
                 }
                 else if (game.map[game.headY * game.width + game.headX] == -1)
                 {
@@ -186,21 +229,34 @@ int main(void)
                     SpawnFood(&game);                                   // spawn a new food after the snake consumes the previous one
                 }
             }
-        }
-        else
-        {
-            if (IsKeyPressed(KEY_R)) // restart the game when R is pressed
+            break;
+
+        case STATE_PAUSED:
+            if (IsKeyPressed(KEY_P))
+            {
+                game.state = STATE_PLAYING;
+            }
+            break;
+
+        case STATE_GAMEOVER:
+        case STATE_WIN:
+            if (IsKeyPressed(KEY_R)) // restart with the same map size
             {
                 ResetGame(&game);
                 moveTimer = 0.0f;
             }
+            else if (IsKeyPressed(KEY_M)) // go back to title screen to change map size
+            {
+                game.state = STATE_TITLE;
+            }
+            break;
         }
 
         BeginDrawing(); // start drawing on the window
 
         ClearBackground(RAYWHITE); // clear window's background color to white
 
-        DrawText(TextFormat("Score: %d", game.score), offsetX, 10, 30, DARKGRAY); // show current score above the grid
+        DrawText(TextFormat("Score: %d", game.score), offsetX, 10, 30, DARKGRAY);                // show current score above the grid
         DrawText(TextFormat("High Score: %d", game.highScore), offsetX + 450, 10, 30, DARKGRAY); // show high score above the grid
 
         for (int x = 0; x < game.width; x++)
@@ -223,10 +279,29 @@ int main(void)
         DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, YELLOW);
         // draw the snake's head on the game map and make it yellow
 
-        if (game.gameOver)
+        if (game.state == STATE_TITLE)
         {
-            DrawText("GAME OVER!", 350, 360, 50, RED);
-            DrawText("Press R to Restart", 355, 425, 30, RED); // tell the player how to restart
+            DrawRectangle(0, 0, screenWidth, screenHeight, Fade(RAYWHITE, 0.9f));
+            DrawText("SNAKE GAME", 320, 250, 55, DARKGREEN);
+            DrawText(TextFormat("Map Size: %d x %d  (W/S or Up/Down)", selectedSize, selectedSize), 240, 345, 28, DARKGRAY);
+            DrawText("Press ENTER or SPACE to Start", 270, 415, 30, BLACK);
+            DrawText("WASD: Move  |  P: Pause", 345, 475, 24, GRAY);
+        }
+        else if (game.state == STATE_PAUSED)
+        {
+            DrawRectangle(0, 0, screenWidth, screenHeight, Fade(RAYWHITE, 0.75f));
+            DrawText("PAUSED", 400, 350, 50, DARKGRAY);
+            DrawText("Press P to Resume", 360, 415, 30, GRAY);
+        }
+        else if (game.state == STATE_GAMEOVER)
+        {
+            DrawText("GAME OVER!", 350, 340, 50, RED);
+            DrawText("Press R to Restart  |  M for Menu", 265, 410, 28, DARKGRAY);
+        }
+        else if (game.state == STATE_WIN)
+        {
+            DrawText("YOU WIN!", 380, 340, 50, DARKGREEN);
+            DrawText("Press R to Restart  |  M for Menu", 265, 410, 28, DARKGRAY);
         }
 
         EndDrawing(); // end drawing on the window
