@@ -206,7 +206,7 @@ int main(void)
 {
     InitWindow(screenWidth, screenHeight, "Snake Game!"); // set game window with game title
     SetTargetFPS(60);                                     // set game running at 60 frames per second
-
+    Texture2D headTex = LoadTexture("head.png");//load custom image for the snake's head (optional, fallback to yellow square if missing)
     GameState game;
     game.width = 25;
     game.height = 25; // set the width & height of the game map
@@ -434,7 +434,7 @@ int main(void)
                 }
                 else if (game.map[y * game.width + x] > 0) // if the cell contains part of the snake's body, draw a green rectangle to represent it
                 {
-                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, GREEN);
+                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, YELLOW);
                 }
                 else if (game.map[y * game.width + x] == -2) // if the cell contains an obstacle, draw a gray rectangle
                 {
@@ -457,8 +457,27 @@ int main(void)
             }
         }
 
-        DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, YELLOW);
-        // draw the snake's head on the game map and make it yellow
+        if (headTex.id > 0) // draw custom image if loaded successfully
+        {
+            float rotation = 0.0f; // default: facing up (0 degrees)
+            if (game.dirX == 1)       rotation = 90.0f;  // facing right
+            else if (game.dirY == 1)  rotation = 180.0f; // facing down
+            else if (game.dirX == -1) rotation = 270.0f; // facing left
+
+            Rectangle src = { 0, 0, (float)headTex.width, (float)headTex.height };
+            Rectangle dest = {
+                (float)(offsetX + game.headX * cellSize) + cellSize / 2.0f,
+                (float)(offsetY + game.headY * cellSize) + cellSize / 2.0f,
+                (float)cellSize,
+                (float)cellSize
+            };
+            Vector2 origin = { cellSize / 2.0f, cellSize / 2.0f }; // pivot at the center of the cell
+            DrawTexturePro(headTex, src, dest, origin, rotation, WHITE); // WHITE keeps original colors
+        }
+        else // fallback to yellow square if the image file is missing
+        {
+            DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, YELLOW);
+        }
 
         if (game.speedBoostTimer > 0.0f)
         {
@@ -499,7 +518,7 @@ int main(void)
 
     free(game.map);
     game.map = NULL; // free memory allocated for the map and set pointer to NULL avoiding dangling pointer
-
+    UnloadTexture(headTex); // free GPU texture memory before closing the window
     CloseWindow(); // close window
     return 0;
 }
