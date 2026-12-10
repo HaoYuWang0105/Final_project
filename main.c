@@ -22,15 +22,17 @@ typedef struct
     int *map;
     int headX;
     int headY;
-    int dirX;           // define the direction of the snake's movement to the right (1) or left (-1)
-    int dirY;           // define the direction of the snake's movement to the down (1) or up (-1)
-    int length;         // define the length of the snake's body
-    int score;          // track the player's current score
-    int highScore;      // track the player's highest score achieved during the game
-    float moveInterval; // time in seconds between each move (gets smaller as the snake speeds up)
-    GameScreen state;   // track current screen (title, playing, paused, gameover, win)
-    bool dirChanged;    // lock direction input until the snake actually moves one step
-} GameState;            // define a struct to hold the game state and snake's (X,Y) position
+    int dirX;              // define the direction of the snake's movement to the right (1) or left (-1)
+    int dirY;              // define the direction of the snake's movement to the down (1) or up (-1)
+    int length;            // define the length of the snake's body
+    int score;             // track the player's current score
+    int highScore;         // track the player's highest score achieved during the game
+    int lives;             // player's remaining lives (starts at 1, max 3)
+    float moveInterval;    // time in seconds between each move (gets smaller as the snake speeds up)
+    float speedBoostTimer; // remaining time in seconds for Speed Booster (0 = inactive)
+    GameScreen state;      // track current screen (title, playing, paused, gameover, win)
+    bool dirChanged;       // lock direction input until the snake actually moves one step
+} GameState;               // define a struct to hold the game state and snake's (X,Y) position
 
 int LoadHighScore(void) // read the saved high score from file
 {
@@ -109,6 +111,74 @@ void SpawnObstacles(GameState *game) // spawn random obstacles (-2) based on map
     }
 }
 
+void SpawnBooster(GameState *game) // spawn one random booster (-3, -4, or -5) if none is on the map
+{
+    bool hasEmpty = false;
+    for (int y = 0; y < game->height; y++)
+    {
+        for (int x = 0; x < game->width; x++)
+        {
+            int cell = game->map[y * game->width + x];
+            if (cell <= -3) // a booster already exists on the map
+            {
+                return;
+            }
+            if (!(x == game->headX && y == game->headY) && cell == 0)
+            {
+                hasEmpty = true;
+            }
+        }
+    }
+
+    if (!hasEmpty)
+        return;
+
+    int x, y;
+    do
+    {
+        x = rand() % game->width;
+        y = rand() % game->height;
+    } while ((x == game->headX && y == game->headY) || game->map[y * game->width + x] != 0);
+
+    // -3: Speed Booster, -4: Size Reducer, -5: Extra Life
+    game->map[y * game->width + x] = -3 - (rand() % 3);
+}
+
+void HandleCollision(GameState *game) // use an extra life if available, otherwise Game Over
+{
+    if (game->lives > 1)
+    {
+        game->lives--;
+        for (int i = 0; i < game->width * game->height; i++)
+        {
+            if (game->map[i] > 0)
+            {
+                game->map[i] = 0; // clear old body marks so the snake doesn't get trapped
+            }
+        }
+        game->headX = game->width / 2;
+        game->headY = game->height / 2; // respawn safely at the center (guaranteed obstacle-free)
+        game->dirX = 1;
+        game->dirY = 0;
+        game->dirChanged = false;
+
+        int centerIdx = game->headY * game->width + game->headX;
+        if (game->map[centerIdx] == -1) // if food happened to be at the center, relocate it
+        {
+            game->map[centerIdx] = 0;
+            SpawnFood(game);
+        }
+        else if (game->map[centerIdx] <= -3)
+        {
+            game->map[centerIdx] = 0;
+        }
+    }
+    else
+    {
+        game->state = STATE_GAMEOVER;
+    }
+}
+
 void ResetGame(GameState *game) // reset the game state to initial
 {
     for (int i = 0; i < game->width * game->height; i++)
@@ -124,7 +194,9 @@ void ResetGame(GameState *game) // reset the game state to initial
     game->score = 0;
     game->moveInterval = 0.3f; // reset speed to 0.3s per block
     game->state = STATE_PLAYING;
-    game->dirChanged = false; // unlock direction input for a fresh round
+    game->dirChanged = false;     // unlock direction input for a fresh round
+    game->lives = 1;              // set initial live to 1 (max 3)
+    game->speedBoostTimer = 0.0f; // initialize speed boost timer
 
     SpawnObstacles(game); // spawn random obstacles (-2) based on map size
     SpawnFood(game);      // spawn the first food (game is already a pointer here, so no & needed)
@@ -136,16 +208,17 @@ int main(void)
     SetTargetFPS(60);                                     // set game running at 60 frames per second
 
     GameState game;
-    game.width = 20;
-    game.height = 20; // set the width & height of the game map
+    game.width = 25;
+    game.height = 25; // set the width & height of the game map
 
     game.map = (int *)malloc(game.width * game.height * sizeof(int)); // allocate memory for the game map
 
-    int cellSize = 35;
+    int cellSize = 30; // set the size of each cell in the game map (in pixels)
     int offsetX = (screenWidth - game.width * cellSize) / 2;
     int offsetY = (screenHeight - game.height * cellSize) / 2; // calculate the offset to center the game map in the window
 
     float moveTimer = 0.0f;
+    float boosterTimer = 0.0f;        // timer to periodically spawn boosters
     int selectedSize = 20;            // map size chosen on the title screen (min 5, max 25)
     srand((unsigned int)time(NULL));  // initialize random seed before calling ResetGame (which spawns food)
     game.highScore = LoadHighScore(); // load the saved high score once when the game starts
@@ -179,6 +252,7 @@ int main(void)
 
                 ResetGame(&game);
                 moveTimer = 0.0f;
+                boosterTimer = 0.0f;
             }
             break;
 
@@ -217,8 +291,25 @@ int main(void)
                 }
             }
 
-            moveTimer += GetFrameTime();        // increment the move timer by the time elapsed since the last frame
-            if (moveTimer >= game.moveInterval) // if the timer has reached the move interval, update the snake's position
+            // update speed boost countdown
+            if (game.speedBoostTimer > 0.0f)
+            {
+                game.speedBoostTimer -= GetFrameTime();
+                if (game.speedBoostTimer < 0.0f)
+                    game.speedBoostTimer = 0.0f;
+            }
+
+            // spawn a random booster every 6 seconds
+            boosterTimer += GetFrameTime();
+            if (boosterTimer >= 6.0f)
+            {
+                SpawnBooster(&game);
+                boosterTimer = 0.0f;
+            }
+
+            float currentInterval = (game.speedBoostTimer > 0.0f) ? (game.moveInterval * 0.5f) : game.moveInterval;
+            moveTimer += GetFrameTime();
+            if (moveTimer >= currentInterval)
             {
                 for (int i = 0; i < game.width * game.height; i++)
                 {
@@ -230,47 +321,75 @@ int main(void)
 
                 if (game.length > 0)
                 {
-                    game.map[game.headY * game.width + game.headX] = game.length; // leave a body mark at the head's old position before moving
+                    game.map[game.headY * game.width + game.headX] = game.length;
                 }
 
                 game.headX += game.dirX;
                 game.headY += game.dirY;
                 moveTimer = 0.0f;
-                game.dirChanged = false; // unlock direction input for the next step
+                game.dirChanged = false;
 
                 if (game.headX < 0 || game.headX >= game.width || game.headY < 0 || game.headY >= game.height)
                 {
-                    game.state = STATE_GAMEOVER; // end the game when the snake hits the wall
+                    HandleCollision(&game); // wall collision
                 }
-                else if (game.map[game.headY * game.width + game.headX] > 0 || game.map[game.headY * game.width + game.headX] == -2)
+                else
                 {
-                    game.state = STATE_GAMEOVER; // end the game when hitting own body or an obstacle
-                }
-                else if (game.map[game.headY * game.width + game.headX] == -1)
-                {
-                    game.length++; // increase the snake's body length by 1
-                    for (int i = 0; i < game.width * game.height; i++)
+                    int cell = game.map[game.headY * game.width + game.headX];
+                    if (cell > 0 || cell == -2)
                     {
-                        if (game.map[i] > 0)
+                        HandleCollision(&game); // self or obstacle collision
+                    }
+                    else if (cell == -1) // normal food
+                    {
+                        game.length++;
+                        for (int i = 0; i < game.width * game.height; i++)
                         {
-                            game.map[i]++; // keep the tail from shrinking for one turn so the snake grows
+                            if (game.map[i] > 0)
+                                game.map[i]++;
+                        }
+                        game.score += (game.speedBoostTimer > 0.0f) ? 20 : 10; // double points during speed boost
+                        if (game.score > game.highScore)
+                        {
+                            game.highScore = game.score;
+                            SaveHighScore(game.highScore);
+                        }
+                        if (game.moveInterval > 0.08f)
+                        {
+                            game.moveInterval -= 0.005f; // gentler gradual speed-up per food
+                        }
+                        game.map[game.headY * game.width + game.headX] = 0;
+                        if (!SpawnFood(&game))
+                        {
+                            game.state = STATE_WIN;
                         }
                     }
-                    game.score += 10;                // add 10 points for eating food
-                    if (game.score > game.highScore) // update and save high score when beaten
+                    else if (cell == -3) // Speed Booster: 5s of 2x speed and 2x score
                     {
-                        game.highScore = game.score;
-                        SaveHighScore(game.highScore);
+                        game.speedBoostTimer = 5.0f;
+                        game.map[game.headY * game.width + game.headX] = 0;
                     }
-                    if (game.moveInterval > 0.08f) // cap the max speed at 0.08s so it stays playable
+                    else if (cell == -4) // Size Reducer: shrink body by 2 segments
                     {
-                        game.moveInterval -= 0.01f; // make the snake move slightly faster
+                        int shrink = (game.length < 2) ? game.length : 2;
+                        game.length -= shrink;
+                        for (int i = 0; i < game.width * game.height; i++)
+                        {
+                            if (game.map[i] > 0)
+                            {
+                                game.map[i] -= shrink;
+                                if (game.map[i] < 0)
+                                    game.map[i] = 0;
+                            }
+                        }
+                        game.map[game.headY * game.width + game.headX] = 0;
                     }
-                    game.map[game.headY * game.width + game.headX] = 0; // mark the food cell as empty (0) after the snake eats it
-                    if (!SpawnFood(&game))                              // if no empty cell is left, the player wins
+                    else if (cell == -5) // Extra Life: gain 1 extra life (max 3)
                     {
-                        game.state = STATE_WIN;
-                    } // spawn a new food after the snake consumes the previous one
+                        if (game.lives < 3)
+                            game.lives++;
+                        game.map[game.headY * game.width + game.headX] = 0;
+                    }
                 }
             }
             break;
@@ -288,6 +407,7 @@ int main(void)
             {
                 ResetGame(&game);
                 moveTimer = 0.0f;
+                boosterTimer = 0.0f;
             }
             else if (IsKeyPressed(KEY_M)) // go back to title screen to change map size
             {
@@ -300,8 +420,9 @@ int main(void)
 
         ClearBackground(RAYWHITE); // clear window's background color to white
 
-        DrawText(TextFormat("Score: %d", game.score), offsetX, 10, 30, DARKGRAY);                // show current score above the grid
-        DrawText(TextFormat("High Score: %d", game.highScore), offsetX + 450, 10, 30, DARKGRAY); // show high score above the grid
+        DrawText(TextFormat("Score: %d", game.score), offsetX, 10, 30, DARKGRAY);
+        DrawText(TextFormat("Lives: %d", game.lives), offsetX + 240, 10, 30, RED);
+        DrawText(TextFormat("High Score: %d", game.highScore), offsetX + 450, 10, 30, DARKGRAY);// display the current score, lives, and high score at the top of the window
 
         for (int x = 0; x < game.width; x++)
         {
@@ -319,6 +440,18 @@ int main(void)
                 {
                     DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, GRAY);
                 }
+                else if (game.map[y * game.width + x] == -3) // Speed Booster
+                {
+                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, SKYBLUE);
+                }
+                else if (game.map[y * game.width + x] == -4) // Size Reducer
+                {
+                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, PURPLE);
+                }
+                else if (game.map[y * game.width + x] == -5) // Extra Life
+                {
+                    DrawRectangle(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, PINK);
+                }
                 DrawRectangleLines(offsetX + x * cellSize, offsetY + y * cellSize, cellSize, cellSize, DARKGRAY);
                 // draw the grid lines for the game map
             }
@@ -326,6 +459,15 @@ int main(void)
 
         DrawRectangle(offsetX + game.headX * cellSize, offsetY + game.headY * cellSize, cellSize, cellSize, YELLOW);
         // draw the snake's head on the game map and make it yellow
+
+        if (game.speedBoostTimer > 0.0f)
+        {
+            DrawText(TextFormat("SPEED BOOST: %.1fs (2x SCORE!)", game.speedBoostTimer), offsetX + 130, screenHeight - 38, 26, BLUE);
+        }
+        else
+        {
+            DrawText("Boosters:  [Blue] Speed (2x)   [Purple] Shrink   [Pink] +1 Life", offsetX + 10, screenHeight - 35, 21, DARKGRAY);
+        }
 
         if (game.state == STATE_TITLE)
         {
